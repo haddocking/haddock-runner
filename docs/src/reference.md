@@ -78,7 +78,7 @@ general:
 
 - **Local execution**: When using `execution: local`, the total number of CPU cores required is `max_concurrent * ncores`. Ensure your system has enough cores.
 - **SLURM execution**: When using `execution: slurm`, ensure SLURM is installed and configured. The `sbatch` and `sacct` commands must be available in your PATH.
-- **File suffixes**: The `mol_suffixes` array defines patterns used to identify molecule files in the input list. Files matching these patterns are grouped together as molecules for each target.
+- **File suffixes**: The `mol_suffixes` array defines patterns used to identify molecule files in the input list. Files matching these patterns are grouped together as molecules for each target. Within a target, molecules are ordered to follow the `mol_suffixes` sequence (molecule _i_ is the file matching `mol_suffixes[i]`), regardless of the order the files appear in the input list. This ordering matters for workflows that reference molecules by index (e.g. `mol_fix_origin_1`, `mol_shape_3`).
 
 ---
 

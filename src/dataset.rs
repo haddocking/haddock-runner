@@ -198,7 +198,17 @@ pub fn load_dataset(input_list: &str, mol_suffixes: &[String]) -> anyhow::Result
     // Convert builders to targets
     let result = targets
         .into_values()
-        .map(|builder| {
+        .map(|mut builder| {
+            // Order molecules by the mol_suffixes sequence, not by their order in the
+            // input list: molecule i must be the file matching mol_suffixes[i], since
+            // workflows reference molecules by index (e.g. mol_fix_origin_1, mol_shape_3).
+            builder.molecules.sort_by_key(|path| {
+                let file_name = path.file_name().unwrap().to_string_lossy();
+                mol_patterns
+                    .iter()
+                    .position(|pattern| pattern.is_match(&file_name))
+                    .unwrap_or(usize::MAX)
+            });
             Target::new(
                 builder.id,
                 builder.molecules,
@@ -289,6 +299,42 @@ mod tests {
         assert_eq!(targets[0].id, "protein1");
         assert_eq!(targets[0].molecules.len(), 2);
         assert_eq!(targets[0].restraints.len(), 1);
+    }
+
+    #[test]
+    fn test_load_dataset_orders_molecules_by_mol_suffixes() {
+        // Input list lists the ligand before the receptor; the molecules must still come
+        // out in mol_suffixes order (receptor first), since workflows index molecules.
+        let mut temp_file = NamedTempFile::new().unwrap();
+        writeln!(temp_file, "protein1_l_u.pdb").unwrap();
+        writeln!(temp_file, "protein1_r_u_shape.pdb").unwrap();
+        writeln!(temp_file, "protein1_shape_beads.pdb").unwrap();
+        let file_path = temp_file.path().to_str().unwrap().to_string();
+
+        let targets = load_dataset(
+            &file_path,
+            &[
+                "_r_u_shape".to_string(),
+                "_l_u".to_string(),
+                "_shape_beads".to_string(),
+            ],
+        )
+        .unwrap();
+
+        assert_eq!(targets.len(), 1);
+        let names: Vec<_> = targets[0]
+            .molecules
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().to_string())
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "protein1_r_u_shape.pdb",
+                "protein1_l_u.pdb",
+                "protein1_shape_beads.pdb",
+            ]
+        );
     }
 
     #[test]
